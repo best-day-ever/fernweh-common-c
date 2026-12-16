@@ -36,6 +36,7 @@ add_plank_input_test(plank-native-input-bounds native-input-bounds.c)
 add_plank_input_test(plank-native-input-backpressure native-input-backpressure.c)
 add_plank_input_test(plank-queue-ownership queue-ownership.c)
 add_plank_input_test(plank-audio-timestamps audio-timestamps.c)
+add_plank_input_test(plank-keyframe-interrupt keyframe-interrupt.c)
 
 # GNU/LLVM ELF link wrapping supplies deterministic scheduler boundaries with
 # no production hooks. Static linking is required to wrap worker calls.
