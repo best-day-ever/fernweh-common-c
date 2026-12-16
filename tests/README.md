@@ -37,6 +37,9 @@ both `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS` to
   PLANK integration PR #4 (`tests/session/native-input-wire.c`, blob
   `e3721d1ecc9562e36f601420d30a2f66e56b2a32`); it lives beside the input worker
   here so these regressions can be tested without a whole Client build.
+- `keyframe-interrupt.c` checks the one-second interval between keyframe
+  requests. It stops the worker during the next wait and verifies that the
+  worker exits in under 500 ms without sending the pending request.
 - `queue-ownership.c`: empty, matching/nonmatching heads, barriers, full-queue
   replacement, link/count integrity, shutdown/drain, and concurrent replacement
   while the consumer inspects and acquires ownership.

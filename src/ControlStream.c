@@ -50,6 +50,7 @@ static uint32_t lastSeenFrame;
 // milliseconds. Keep retries far enough apart that they cannot overlap and
 // amplify loss into an IDR bitrate storm.
 #define IDR_FRAME_REQUEST_MIN_INTERVAL_MS 1000
+#define IDR_STOP_POLL_MS 50
 
 static void freeReferenceFrameList(PLINKED_BLOCKING_QUEUE_ENTRY entry) {
     while (entry != NULL) {
@@ -184,10 +185,10 @@ void connectionReceivedCompleteFrame(uint32_t frameIndex, bool frameIsLTR) {
 }
 
 static void requestIdrFrameFunc(void* context) {
-    uint64_t lastIdrRequestTimeMs = 0;
+    uint64_t nextRequestTimeMs = 0;
     (void)context;
 
-    while (!PltIsThreadInterrupted(&requestIdrFrameThread)) {
+    while (!stopping) {
         uint64_t now;
 
         PltWaitForEvent(&idrFrameRequiredEvent);
@@ -197,24 +198,23 @@ static void requestIdrFrameFunc(void* context) {
         }
 
         now = PltGetMillis();
-        if (lastIdrRequestTimeMs != 0 &&
-                now - lastIdrRequestTimeMs <
-                    IDR_FRAME_REQUEST_MIN_INTERVAL_MS) {
-            uint64_t delayMs = IDR_FRAME_REQUEST_MIN_INTERVAL_MS -
-                               (now - lastIdrRequestTimeMs);
+        if (now < nextRequestTimeMs) {
             Limelog("Delaying repeated IDR frame request by %llu ms\n",
-                    (unsigned long long)delayMs);
-            PltSleepMs((int)delayMs);
-            if (stopping ||
-                    PltIsThreadInterrupted(&requestIdrFrameThread)) {
-                return;
+                    (unsigned long long)(nextRequestTimeMs - now));
+            // Recheck the atomic stop flag during the throttle so reconnect
+            // can join this worker promptly. Early wakes keep the same deadline.
+            while (now < nextRequestTimeMs) {
+                uint64_t remaining = nextRequestTimeMs - now;
+                PltSleepMs(remaining < IDR_STOP_POLL_MS ? (int)remaining : IDR_STOP_POLL_MS);
+                if (stopping) return;
+                now = PltGetMillis();
             }
         }
 
         freeReferenceFrameList(
             LbqFlushQueueItems(&referenceFrameControlQueue));
         requestIdrFrame();
-        lastIdrRequestTimeMs = PltGetMillis();
+        nextRequestTimeMs = PltGetMillis() + IDR_FRAME_REQUEST_MIN_INTERVAL_MS;
     }
 }
 
